@@ -51,6 +51,12 @@ npm start
 
 - **Provider list** with search, key-type badges (`inline` / `{env:VAR}` / none),
   model counts and Kaggle-proxy detection.
+- **Vendor brand marks**: each provider card shows the vendor icon detected from
+  the id, name, baseURL or package (NVIDIA, Google/Gemini, OpenAI, Anthropic,
+  OpenRouter, Ollama, vLLM, Kaggle, DeepSeek, Groq, Mistral, xAI/Grok, Qwen,
+  Kimi, Perplexity, Hugging Face, Azure, AWS Bedrock, LM Studio, Copilot,
+  MiniMax, Together, Fireworks, DeepInfra, Cohere, Cerebras, SambaNova, …),
+  with a local-server glyph or toned monogram fallback.
 - **Add from preset**: OpenAI Compatible, OpenAI, Anthropic, Google, OpenRouter,
   Ollama, vLLM, Kaggle Notebook (proxy), or fully custom.
 - **Editor** for name, package, `settings.baseURL`, `settings.provider`, API key

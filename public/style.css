@@ -559,6 +559,33 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .pcard-logo.tone-emerald { background: #7ce3b1; }
 .pcard-logo.tone-amber { background: #ffb35c; }
 .pcard-logo.tone-rose { background: #ff8b7d; }
+.pcard-logo.tone-nvidia { background: #10160a; color: #76b900; border-color: #76b900; }
+.pcard-logo.tone-google { background: #ffffff; color: #4285f4; }
+.pcard-logo.tone-azure { background: #0078d4; color: #ffffff; }
+.pcard-logo.tone-aws { background: #232f3e; color: #ff9900; }
+.pcard-logo.tone-openai { background: #f3efdd; color: #0c0e0a; }
+.pcard-logo.tone-anthropic { background: #d97757; color: #141413; }
+.pcard-logo.tone-openrouter { background: #c7b9ff; color: #1a1428; }
+.pcard-logo.tone-ollama { background: #0c0e0a; color: #f3efdd; border-color: #4b5540; }
+.pcard-logo.tone-vllm { background: #e8d44d; color: #0c0e0a; }
+.pcard-logo.tone-kaggle { background: #20beff; color: #0c0e0a; }
+.pcard-logo.tone-deepseek { background: #4d6bfe; color: #ffffff; }
+.pcard-logo.tone-groq { background: #f55036; color: #ffffff; }
+.pcard-logo.tone-mistral { background: #ff8205; color: #0c0e0a; }
+.pcard-logo.tone-xai { background: #0c0e0a; color: #f3efdd; border-color: #4b5540; }
+.pcard-logo.tone-qwen { background: #615ced; color: #ffffff; }
+.pcard-logo.tone-kimi { background: #eef0ff; color: #1b1b3a; }
+.pcard-logo.tone-perplexity { background: #20b8cd; color: #0c0e0a; }
+.pcard-logo.tone-huggingface { background: #ffd21e; color: #0c0e0a; }
+.pcard-logo.tone-lmstudio { background: #6c7cff; color: #ffffff; }
+.pcard-logo.tone-copilot { background: #0d1117; color: #f3efdd; border-color: #3d444d; }
+.pcard-logo.tone-minimax { background: #ff5a5f; color: #ffffff; }
+.pcard-logo.tone-together { background: #0f6fff; color: #ffffff; }
+.pcard-logo.tone-fireworks { background: #7c3aed; color: #ffffff; }
+.pcard-logo.tone-deepinfra { background: #0284c7; color: #ffffff; }
+.pcard-logo.tone-cohere { background: #39594d; color: #f3efdd; }
+.pcard-logo.tone-cerebras { background: #ff6b2c; color: #0c0e0a; }
+.pcard-logo.tone-sambanova { background: #e11d48; color: #ffffff; }
 .pcard-titles { min-width: 0; flex: 1; }
 .pcard-name {
   display: block;

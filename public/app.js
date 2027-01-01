@@ -1,5 +1,7 @@
 /* app.js — opencode_change frontend (vanilla JS, no dependencies). */
 
+import { PROVIDER_BRANDS, detectBrand } from './brands.js';
+
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 
@@ -89,31 +91,28 @@ function stringHash(s) {
   return h;
 }
 
-/** Distinctive provider mark: family glyph when recognizable, else a toned monogram. */
+/** Distinctive provider mark: vendor brand when recognized, local glyph, else monogram. */
 function providerMark(p) {
-  const hay = `${p.id || ''} ${p.name || ''} ${p.baseURL || ''}`.toLowerCase();
   const letter = ((p.name || p.id || '?').trim().charAt(0) || '?').toUpperCase();
+  const brandKey = detectBrand(p);
   let tone = LOGO_TONES[stringHash(`${p.id || ''}${p.name || ''}`) % LOGO_TONES.length];
   let glyph = '';
-  if (hay.includes('kaggle')) {
-    tone = 'cyan';
-    glyph = svgIcon('<path d="M9 5.5v13"/><path d="M18.5 5.5 11 12.2l7.5 6.3"/>');
-  } else if (hay.includes('ollama') || hay.includes('vllm') || hay.includes('localhost') || hay.includes('127.0.0.1')) {
-    tone = 'emerald';
-    glyph = svgIcon('<polyline points="5.5 8 10 12 5.5 16"/><line x1="12.5" y1="16" x2="19" y2="16"/>');
-  } else if (hay.includes('openai') || hay.includes('gpt')) {
-    tone = 'violet';
-    glyph = svgIcon('<path d="M12 3.5c.9 4.6 2.9 6.6 7.5 7.5-4.6.9-6.6 2.9-7.5 7.5-.9-4.6-2.9-6.6-7.5-7.5 4.6-.9 6.6-2.9 7.5-7.5Z"/><circle cx="18.4" cy="17.6" r="1.5"/>');
-  } else if (hay.includes('anthropic') || hay.includes('claude')) {
-    tone = 'amber';
-    glyph = svgIcon('<path d="M12 4v16M4 12h16M6.3 6.3l11.4 11.4M17.7 6.3 6.3 17.7"/>');
-  } else if (hay.includes('openrouter')) {
-    tone = 'rose';
-    glyph = svgIcon('<path d="M4 7h4l8 10h4"/><path d="M4 17h4l2.5-3.1"/><polyline points="17 4 20 7 17 10"/><polyline points="17 14 20 17 17 20"/>');
+  let text = '';
+  if (brandKey) {
+    tone = brandKey;
+    const brand = PROVIDER_BRANDS[brandKey];
+    if (brand.icon) glyph = brand.icon;
+    else text = brand.letter || letter;
+  } else {
+    const hay = `${p.id || ''} ${p.name || ''} ${p.baseURL || ''}`.toLowerCase();
+    if (hay.includes('localhost') || hay.includes('127.0.0.1') || hay.includes('localai') || hay.includes('local ai')) {
+      tone = 'emerald';
+      glyph = svgIcon('<polyline points="5.5 8 10 12 5.5 16"/><line x1="12.5" y1="16" x2="19" y2="16"/>');
+    }
   }
   const mark = el('span', { class: `pcard-logo tone-${tone}`, 'aria-hidden': 'true' });
   if (glyph) mark.innerHTML = glyph;
-  else mark.textContent = letter;
+  else mark.textContent = text || letter;
   return mark;
 }
 
