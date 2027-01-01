@@ -13,6 +13,18 @@ out/
 *.log
 *.bak-*
 
+# Local agent tooling (never commit)
+.claude/
+.opencode/
+.workbuddy*/
+.agent/
+.cursor/
+.codex/
+.gemini/
+.windsurf/
+*.local.*
+settings.local.json
+
 # OS junk
 .DS_Store
 Thumbs.db
