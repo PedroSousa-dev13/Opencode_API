@@ -16,6 +16,8 @@ const APP_URL = `http://127.0.0.1:${PORT}/`;
 
 let win = null;
 
+app.setAppUserModelId('com.pedrosousa.opencodechange');
+
 async function createWindow() {
   win = new BrowserWindow({
     width: 1200,

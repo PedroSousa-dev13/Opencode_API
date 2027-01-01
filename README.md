@@ -5,7 +5,8 @@ in the global config (`~/.config/opencode/opencode.jsonc`, fallback `opencode.js
 
 - Fully local: the server binds to `127.0.0.1:4317` and never exposes the network.
 - Desktop mode (`npm run desktop`): a standalone Electron window — no browser tabs
-  or address bar. Electron is the single (dev) dependency; the server itself uses
+  or address bar. Electron is the only runtime dependency (electron-builder is a
+  devDependency used only to build the Windows installer); the server itself uses
   only Node built-ins.
 - Web mode (`npm start`): zero dependencies — Node's built-in HTTP server +
   vanilla HTML/CSS/JS.
@@ -33,7 +34,11 @@ starting a second one.
 
 ```powershell
 npm test         # unit tests (node:test, no dependencies)
+npm run dist     # build the Windows installer into dist/ (electron-builder)
 ```
+
+The release installer is `opencode_change-setup-<version>.exe` (NSIS, per-user,
+lets you pick the install folder).
 
 Point the app at a different file (e.g. a copy, for safe experiments):
 
