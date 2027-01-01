@@ -100,6 +100,13 @@ test('createProvider rejects duplicate ids and bad input', () => {
     assert.throws(() => createProvider({ id: 'deepai', name: 'x', package: 'y' }), /already exists/);
     assert.throws(() => createProvider({ id: 'bad id!', name: 'x', package: 'y' }), /id must match/);
     assert.throws(() => createProvider({ id: 'ok', name: '', package: 'y' }), /name is required/);
+    assert.throws(
+      () => createProvider({ id: 'ok', name: 'x', package: 'y', settings: { apiKey: '{env:BAD-NAME}' } }),
+      /malformed \{env:VAR\}/
+    );
+    assert.doesNotThrow(() =>
+      createProvider({ id: 'ok2', name: 'x', package: 'y', settings: { apiKey: '{env:GOOD_NAME}' } })
+    );
   });
 });
 
@@ -116,6 +123,52 @@ test('updateProvider preserves unknown top-level fields', () => {
     assert.equal(full.provider.name, 'Demo v2');
     assert.equal(full.provider.customField, 'keep-me');
     assert.equal(full.provider.settings.baseURL, 'https://b/v1');
+  });
+});
+
+test('updateProvider keeps comments, types and key order in untouched subtrees', () => {
+  withTempConfig((file) => {
+    fs.writeFileSync(
+      file,
+      `{
+  "providers": {
+    "p1": {
+      "name": "Old",
+      // provider comment
+      "package": "pkg",
+      "settings": {
+        // settings comment
+        "timeout": 30,
+        "baseURL": "https://a/v1",
+        "flags": ["a", "b"]
+      },
+      "headers": { "X-A": "1" },
+      "compatibility": { "supportsDeveloperRole": false }
+    }
+  }
+}
+`,
+      'utf8'
+    );
+    updateProvider('p1', {
+      name: 'New',
+      package: 'pkg',
+      settings: { flags: ['a', 'b'], timeout: 30, baseURL: 'https://b/v1' },
+      headers: { 'X-A': '2' },
+      compatibility: null,
+    });
+    const text = fs.readFileSync(file, 'utf8');
+    assert.match(text, /\/\/ provider comment/);
+    assert.match(text, /\/\/ settings comment/);
+    assert.equal(text.includes('compatibility'), false);
+    const timeoutAt = text.indexOf('"timeout": 30');
+    const baseUrlAt = text.indexOf('"baseURL": "https://b/v1"');
+    assert.ok(timeoutAt > 0 && baseUrlAt > timeoutAt);
+    const full = getProvider('p1');
+    assert.equal(full.provider.name, 'New');
+    assert.equal(full.provider.settings.timeout, 30);
+    assert.deepEqual(full.provider.settings.flags, ['a', 'b']);
+    assert.equal(full.provider.headers['X-A'], '2');
   });
 });
 

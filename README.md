@@ -67,7 +67,7 @@ npm start
 ## Safety notes
 
 - API keys are masked in list responses; the detail endpoint returns the real
-  value only over localhost.
+  value only over localhost. Malformed `{env:...}` placeholders are rejected.
 - Mutating requests must come from a `127.0.0.1`/`localhost` origin and a
   matching Host header (DNS-rebinding guard); bodies are capped at 1 MB.
 - The new file content is re-parsed as JSONC before it is written.
@@ -101,5 +101,5 @@ src/
 public/
   index.html / app.js / style.css
 tests/
-  jsonc.test.js / kaggle.test.js / configStore.test.js
+  jsonc.test.js / kaggle.test.js / configStore.test.js / server.test.js / ui.test.js
 ```

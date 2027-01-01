@@ -272,6 +272,7 @@ function emptyDraft() {
     extraSettings: [],
     compatDevRole: null,
     compatOriginal: null,
+    compatExtra: {},
   };
 }
 
@@ -295,6 +296,12 @@ async function openEditor(id) {
       }
     }
 
+    const compatibility = provider.compatibility && typeof provider.compatibility === 'object' ? provider.compatibility : null;
+    const compatValue = compatibility && typeof compatibility.supportsDeveloperRole === 'boolean' ? compatibility.supportsDeveloperRole : null;
+    const compatExtra = compatibility
+      ? Object.fromEntries(Object.entries(compatibility).filter(([k]) => k !== 'supportsDeveloperRole'))
+      : {};
+
     state.draft = {
       isNew: false,
       id,
@@ -308,17 +315,24 @@ async function openEditor(id) {
       apiKeyInline,
       apiKeyEnvVar,
       headers: Object.entries(provider.headers || {}).map(([k, v]) => ({ k, v: String(v) })),
-      models: Object.entries(provider.models || {}).map(([modelId, m]) => ({
-        id: modelId,
-        name: (m && m.name) || '',
-        context: m?.limit?.context ?? '',
-        output: m?.limit?.output ?? '',
-      })),
+      models: Object.entries(provider.models || {}).map(([modelId, m]) => {
+        const model = m && typeof m === 'object' ? m : {};
+        const limit = model.limit && typeof model.limit === 'object' ? model.limit : {};
+        return {
+          id: modelId,
+          name: typeof model.name === 'string' ? model.name : '',
+          context: limit.context ?? '',
+          output: limit.output ?? '',
+          extra: Object.fromEntries(Object.entries(model).filter(([k]) => k !== 'name' && k !== 'limit')),
+          limitExtra: Object.fromEntries(Object.entries(limit).filter(([k]) => k !== 'context' && k !== 'output')),
+        };
+      }),
       extraSettings: Object.entries(settings)
         .filter(([k]) => !known.has(k))
-        .map(([k, v]) => ({ k, v: typeof v === 'string' ? v : JSON.stringify(v) })),
-      compatDevRole: provider.compatibility ? provider.compatibility.supportsDeveloperRole === false : null,
-      compatOriginal: provider.compatibility ? (provider.compatibility.supportsDeveloperRole ?? null) : null,
+        .map(([k, v]) => ({ k, v: typeof v === 'string' ? v : JSON.stringify(v), json: typeof v !== 'string' })),
+      compatDevRole: compatValue,
+      compatOriginal: compatValue,
+      compatExtra,
     };
     renderEditor();
     showView('editor');
@@ -501,9 +515,17 @@ function buildBody() {
   if (d.keyMode === 'inline' && d.apiKeyInline.trim()) settings.apiKey = d.apiKeyInline.trim();
   if (d.keyMode === 'env' && d.apiKeyEnvVar.trim()) settings.apiKey = `{env:${d.apiKeyEnvVar.trim()}}`;
 
-  for (const { k, v } of d.extraSettings) {
+  for (const { k, v, json } of d.extraSettings) {
     const key = k.trim();
     if (!key || key in settings) continue;
+    if (json) {
+      try {
+        settings[key] = JSON.parse(v);
+        continue;
+      } catch {
+        /* edited to plain text */
+      }
+    }
     settings[key] = v;
   }
   for (const { k, v } of d.headers) {
@@ -513,16 +535,22 @@ function buildBody() {
   for (const m of d.models) {
     const id = m.id.trim();
     if (!id) continue;
-    const entry = {};
+    const entry = { ...(m.extra || {}) };
     if (m.name.trim()) entry.name = m.name.trim();
-    const limit = {};
+    const limit = { ...(m.limitExtra || {}) };
     if (m.context !== '' && Number(m.context) > 0) limit.context = Math.round(Number(m.context));
     if (m.output !== '' && Number(m.output) > 0) limit.output = Math.round(Number(m.output));
     if (Object.keys(limit).length) entry.limit = limit;
     body.models[id] = entry;
   }
+  const compat = { ...(d.compatExtra || {}) };
   if (d.compatDevRole === true || d.compatDevRole === false) {
-    body.compatibility = { supportsDeveloperRole: d.compatDevRole };
+    compat.supportsDeveloperRole = d.compatDevRole;
+  }
+  if (Object.keys(compat).length > 0) {
+    body.compatibility = compat;
+  } else if (d.compatOriginal !== null || Object.keys(d.compatExtra || {}).length > 0) {
+    body.compatibility = null;
   }
 
   if (d.isNew) body.id = d.id.trim();
@@ -553,6 +581,9 @@ async function saveProvider() {
   if (!d.pkg.trim()) return toast('Package is required', 'warn');
   if (d.isNew && !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(d.id.trim())) {
     return toast('Provider id must start with a letter/digit and use only letters, digits, _ . -', 'warn');
+  }
+  if (d.keyMode === 'env' && d.apiKeyEnvVar.trim() && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(d.apiKeyEnvVar.trim())) {
+    return toast('Environment variable name must start with a letter/_ and use only letters, digits, _', 'warn');
   }
   const body = buildBody();
   try {

@@ -21,7 +21,6 @@ import {
   createProvider,
   updateProvider,
   deleteProvider,
-  maskApiKey,
   loadDocument,
 } from './configStore.js';
 import { PRESETS } from './presets.js';
@@ -140,13 +139,7 @@ async function handleApi(req, res, url) {
 
     if (method === 'GET') {
       const { path: configPath, provider, kaggle } = getProvider(id);
-      const safe = { ...provider };
-      if (safe.settings && typeof safe.settings.apiKey === 'string') {
-        // The real key stays in settings.apiKey (localhost-only endpoint);
-        // the masked copy is what the UI shows in read-only contexts.
-        safe.settings = { ...safe.settings, apiKeyMasked: maskApiKey(safe.settings.apiKey) };
-      }
-      return sendJSON(res, 200, { path: configPath, id, provider: safe, kaggle });
+      return sendJSON(res, 200, { path: configPath, id, provider, kaggle });
     }
     if (method === 'PUT') {
       const body = await readBody(req);
@@ -244,14 +237,15 @@ export function startServer({ port = PORT, host = HOST } = {}) {
     server.once('error', onError);
     server.listen(port, host, () => {
       server.removeListener('error', onError);
-      console.log(`opencode_change listening on http://${host}:${port}`);
+      const actualPort = server.address().port;
+      console.log(`opencode_change listening on http://${host}:${actualPort}`);
       try {
         const { path: configPath, exists } = loadDocument();
         console.log(`config: ${configPath}${exists ? '' : ' (will be created on first save)'}`);
       } catch (err) {
         console.warn(`warning: could not read config: ${err.message}`);
       }
-      resolve({ server, port, reused: false });
+      resolve({ server, port: actualPort, reused: false });
     });
   });
 }

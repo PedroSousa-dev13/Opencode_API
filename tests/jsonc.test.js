@@ -34,6 +34,14 @@ test('parses the sample and round-trips values', () => {
   assert.equal(value.e, true);
 });
 
+test('accepts a UTF-8 BOM and keeps it through edits', () => {
+  const doc = new JsoncDocument('\uFEFF{\n  "a": 1\n}');
+  assert.equal(nodeToValue(doc.root).a, 1);
+  const out = setPath(doc, ['b'], 2);
+  assert.equal(out[0], '\uFEFF');
+  assert.equal(new JsoncDocument(out).get(['b']), 2);
+});
+
 test('detectUnit finds indentation', () => {
   assert.equal(detectUnit(SAMPLE), '  ');
   assert.equal(detectUnit('\t{\n\t\t"a": 1\n\t}'), '\t');

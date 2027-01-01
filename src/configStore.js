@@ -135,6 +135,10 @@ export function validateProviderBody(body, { requireId = false } = {}) {
         throw new AppError(400, `settings.${k} must be a string`);
       }
     }
+    const apiKey = body.settings.apiKey;
+    if (typeof apiKey === 'string' && apiKey.startsWith('{env:') && !/^\{env:[A-Za-z_][A-Za-z0-9_]*\}$/.test(apiKey)) {
+      throw new AppError(400, 'settings.apiKey has a malformed {env:VAR} placeholder');
+    }
   }
   if (body.headers !== undefined) {
     if (!isPlainObject(body.headers)) throw new AppError(400, 'headers must be an object');
@@ -158,7 +162,7 @@ export function validateProviderBody(body, { requireId = false } = {}) {
       }
     }
   }
-  if (body.compatibility !== undefined && !isPlainObject(body.compatibility)) {
+  if (body.compatibility !== undefined && body.compatibility !== null && !isPlainObject(body.compatibility)) {
     throw new AppError(400, 'compatibility must be an object');
   }
   if (body.kaggleLink !== undefined && typeof body.kaggleLink !== 'string') {
@@ -202,6 +206,7 @@ export function createProvider(body) {
 
   const payload = applyKaggleLink(body);
   delete payload.id;
+  if (payload.compatibility === null) delete payload.compatibility;
   const provider = { ...payload };
   if (provider.settings && !provider.settings.provider) {
     provider.settings.provider = body.id;
@@ -209,6 +214,45 @@ export function createProvider(body) {
   const newText = setPath(doc, ['providers', body.id], provider);
   const { backup } = saveWithBackup(configPath, newText);
   return { id: body.id, path: configPath, backup };
+}
+
+function deepEqual(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
+  }
+  if (isPlainObject(a) && isPlainObject(b)) {
+    const aKeys = Object.keys(a);
+    const bKeys = Object.keys(b);
+    if (aKeys.length !== bKeys.length) return false;
+    return aKeys.every((k) => Object.prototype.hasOwnProperty.call(b, k) && deepEqual(a[k], b[k]));
+  }
+  return false;
+}
+
+/**
+ * Apply only the changed leaves of `target` onto `current` in the document,
+ * so untouched subtrees keep their comments, formatting and key order.
+ */
+function syncNode(doc, path, current, target) {
+  if (deepEqual(current, target)) return doc;
+  if (isPlainObject(current) && isPlainObject(target)) {
+    let nextDoc = doc;
+    for (const key of Object.keys(current)) {
+      if (!Object.prototype.hasOwnProperty.call(target, key)) {
+        nextDoc = new JsoncDocument(deletePath(nextDoc, [...path, key]));
+      }
+    }
+    for (const key of Object.keys(target)) {
+      if (!Object.prototype.hasOwnProperty.call(current, key)) {
+        nextDoc = new JsoncDocument(setPath(nextDoc, [...path, key], target[key]));
+      } else {
+        nextDoc = syncNode(nextDoc, [...path, key], current[key], target[key]);
+      }
+    }
+    return nextDoc;
+  }
+  return new JsoncDocument(setPath(doc, path, target));
 }
 
 export function updateProvider(id, body) {
@@ -226,8 +270,8 @@ export function updateProvider(id, body) {
       else next[key] = payload[key];
     }
   }
-  const newText = setPath(doc, ['providers', id], next);
-  const { backup } = saveWithBackup(configPath, newText);
+  const nextDoc = syncNode(doc, ['providers', id], existing, next);
+  const { backup } = saveWithBackup(configPath, nextDoc.text);
   return { id, path: configPath, backup };
 }
 

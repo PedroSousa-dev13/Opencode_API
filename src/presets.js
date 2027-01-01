@@ -84,6 +84,15 @@ export const PRESETS = [
       headers: { 'Accept-Encoding': 'identity' },
     },
   },
+  {
+    id: 'custom',
+    label: 'Custom',
+    description: 'Empty provider — edit the package, settings and headers yourself',
+    provider: {
+      package: OPENAI_COMPATIBLE,
+      settings: {},
+    },
+  },
 ];
 
 export function getPreset(id) {

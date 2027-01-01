@@ -32,7 +32,7 @@ function positionOf(text, index) {
   return { line, column: index - lineStart + 1 };
 }
 
-const WS = new Set([' ', '\t', '\r', '\n', '\f', '\v']);
+const WS = new Set([' ', '\t', '\r', '\n', '\f', '\v', '\uFEFF']);
 
 /** Advance past whitespace and comments starting at `i`. */
 function skipTrivia(text, i) {
