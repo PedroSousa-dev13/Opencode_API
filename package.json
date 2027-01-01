@@ -1,0 +1,20 @@
+{
+  "name": "opencode_change",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.js",
+  "description": "Desktop app (Electron) + local web mode to view and manage OpenCode providers/config (JSONC-safe).",
+  "scripts": {
+    "start": "node src/server.js",
+    "desktop": "electron .",
+    "dev": "node --watch src/server.js",
+    "test": "node --test tests/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2"
+  }
+}

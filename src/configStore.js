@@ -1,0 +1,241 @@
+/**
+ * configStore.js — read/write the GLOBAL OpenCode config only.
+ *
+ * Scope rules (non-negotiable):
+ *  - Only `~/.config/opencode/opencode.jsonc` (fallback `opencode.json`) is
+ *    ever read or written. Project-level configs are never touched.
+ *  - Every write is atomic: timestamped backup of the old file, write to a
+ *    temp file, then rename over the target.
+ *  - The new text is re-parsed as JSONC before it is written.
+ *
+ * Set OPENCODE_CHANGE_CONFIG to point at another file (used by the tests).
+ */
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { JsoncDocument, nodeToValue, setPath, deletePath } from './jsonc.js';
+import { normalizeKaggleBaseURL, isKaggleBaseURL } from './kaggle.js';
+
+export class AppError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = 'AppError';
+    this.status = status;
+  }
+}
+
+export function resolveConfigPath() {
+  const override = process.env.OPENCODE_CHANGE_CONFIG;
+  if (override) {
+    return { path: override, exists: fs.existsSync(override) };
+  }
+  const dir = path.join(os.homedir(), '.config', 'opencode');
+  const jsonc = path.join(dir, 'opencode.jsonc');
+  const json = path.join(dir, 'opencode.json');
+  if (fs.existsSync(jsonc)) return { path: jsonc, exists: true };
+  if (fs.existsSync(json)) return { path: json, exists: true };
+  return { path: jsonc, exists: false };
+}
+
+export function loadDocument() {
+  const { path: configPath, exists } = resolveConfigPath();
+  const text = exists ? fs.readFileSync(configPath, 'utf8') : '{}\n';
+  let doc;
+  try {
+    doc = new JsoncDocument(text);
+  } catch (err) {
+    throw new AppError(500, `Config file is not valid JSONC: ${err.message}`);
+  }
+  return { path: configPath, exists, text, doc };
+}
+
+// ---------------------------------------------------------------- keys
+
+export function apiKeyKind(value) {
+  if (typeof value !== 'string' || value === '') return 'none';
+  if (/^\{env:[A-Za-z_][A-Za-z0-9_]*\}$/.test(value)) return 'env';
+  return 'inline';
+}
+
+export function maskApiKey(value) {
+  if (typeof value !== 'string' || value === '') return '';
+  if (apiKeyKind(value) === 'env') return value; // just a variable name, not a secret
+  return '••••••••';
+}
+
+// ------------------------------------------------------------- providers
+
+function providersNode(doc) {
+  return doc.getNode(['providers']);
+}
+
+export function listProviders() {
+  const { path: configPath, exists, doc } = loadDocument();
+  const providers = doc.get(['providers']);
+  const entries = providers && typeof providers === 'object' ? Object.entries(providers) : [];
+  const summaries = entries.map(([id, p]) => {
+    const settings = p && typeof p === 'object' ? p.settings || {} : {};
+    const models = p && typeof p === 'object' ? p.models || {} : {};
+    const headers = p && typeof p === 'object' ? p.headers || {} : {};
+    return {
+      id,
+      name: (p && p.name) || id,
+      package: (p && p.package) || '',
+      baseURL: typeof settings.baseURL === 'string' ? settings.baseURL : '',
+      kaggle: isKaggleBaseURL(settings.baseURL),
+      apiKeyKind: apiKeyKind(settings.apiKey),
+      modelCount: Object.keys(models).length,
+      headerCount: Object.keys(headers).length,
+    };
+  });
+  const data = doc.get([]) || {};
+  return {
+    path: configPath,
+    exists,
+    topKeys: Object.keys(data).filter((k) => k !== 'providers'),
+    providers: summaries,
+  };
+}
+
+export function getProvider(id) {
+  const { path: configPath, doc } = loadDocument();
+  const node = providersNode(doc);
+  const entry = node && node.type === 'object' ? node.entries.find((e) => e.key === id) : null;
+  if (!entry) throw new AppError(404, `Provider "${id}" not found`);
+  const value = nodeToValue(entry.value);
+  return { path: configPath, id, provider: value, kaggle: isKaggleBaseURL(value?.settings?.baseURL) };
+}
+
+// ----------------------------------------------------------- validation
+
+const ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+export function validateProviderBody(body, { requireId = false } = {}) {
+  if (!isPlainObject(body)) throw new AppError(400, 'Body must be a JSON object');
+  if (requireId) {
+    if (typeof body.id !== 'string' || !ID_RE.test(body.id)) {
+      throw new AppError(400, 'id must match /^[A-Za-z0-9][A-Za-z0-9_.-]*$/');
+    }
+  }
+  if (typeof body.name !== 'string' || body.name.trim() === '') {
+    throw new AppError(400, 'name is required');
+  }
+  if (typeof body.package !== 'string' || body.package.trim() === '') {
+    throw new AppError(400, 'package is required');
+  }
+  if (body.settings !== undefined) {
+    if (!isPlainObject(body.settings)) throw new AppError(400, 'settings must be an object');
+    for (const k of ['baseURL', 'apiKey', 'provider']) {
+      if (body.settings[k] !== undefined && typeof body.settings[k] !== 'string') {
+        throw new AppError(400, `settings.${k} must be a string`);
+      }
+    }
+  }
+  if (body.headers !== undefined) {
+    if (!isPlainObject(body.headers)) throw new AppError(400, 'headers must be an object');
+    for (const [k, v] of Object.entries(body.headers)) {
+      if (typeof v !== 'string') throw new AppError(400, `headers.${k} must be a string`);
+    }
+  }
+  if (body.models !== undefined) {
+    if (!isPlainObject(body.models)) throw new AppError(400, 'models must be an object');
+    for (const [modelId, m] of Object.entries(body.models)) {
+      if (!modelId.trim()) throw new AppError(400, 'model id cannot be empty');
+      if (!isPlainObject(m)) throw new AppError(400, `models.${modelId} must be an object`);
+      if (m.name !== undefined && typeof m.name !== 'string') throw new AppError(400, `models.${modelId}.name must be a string`);
+      if (m.limit !== undefined) {
+        if (!isPlainObject(m.limit)) throw new AppError(400, `models.${modelId}.limit must be an object`);
+        for (const k of ['context', 'output']) {
+          if (m.limit[k] !== undefined && !(Number.isInteger(m.limit[k]) && m.limit[k] > 0)) {
+            throw new AppError(400, `models.${modelId}.limit.${k} must be a positive integer`);
+          }
+        }
+      }
+    }
+  }
+  if (body.compatibility !== undefined && !isPlainObject(body.compatibility)) {
+    throw new AppError(400, 'compatibility must be an object');
+  }
+  if (body.kaggleLink !== undefined && typeof body.kaggleLink !== 'string') {
+    throw new AppError(400, 'kaggleLink must be a string');
+  }
+}
+
+/** Apply kaggleLink -> settings.baseURL normalization when present. */
+function applyKaggleLink(body) {
+  const out = { ...body };
+  if (typeof out.kaggleLink === 'string' && out.kaggleLink.trim() !== '') {
+    const settings = { ...(out.settings || {}) };
+    settings.baseURL = normalizeKaggleBaseURL(out.kaggleLink);
+    out.settings = settings;
+  }
+  delete out.kaggleLink;
+  return out;
+}
+
+// ----------------------------------------------------------------- CRUD
+
+function saveWithBackup(configPath, newText) {
+  const dir = path.dirname(configPath);
+  fs.mkdirSync(dir, { recursive: true });
+  let backup = null;
+  if (fs.existsSync(configPath)) {
+    backup = `${configPath}.bak-${Date.now()}`;
+    fs.copyFileSync(configPath, backup);
+  }
+  const tmp = `${configPath}.tmp-${process.pid}-${Date.now()}`;
+  fs.writeFileSync(tmp, newText, 'utf8');
+  fs.renameSync(tmp, configPath);
+  return { backup };
+}
+
+export function createProvider(body) {
+  validateProviderBody(body, { requireId: true });
+  const { path: configPath, doc } = loadDocument();
+  const existing = doc.getNode(['providers', body.id]);
+  if (existing) throw new AppError(409, `Provider "${body.id}" already exists`);
+
+  const payload = applyKaggleLink(body);
+  delete payload.id;
+  const provider = { ...payload };
+  if (provider.settings && !provider.settings.provider) {
+    provider.settings.provider = body.id;
+  }
+  const newText = setPath(doc, ['providers', body.id], provider);
+  const { backup } = saveWithBackup(configPath, newText);
+  return { id: body.id, path: configPath, backup };
+}
+
+export function updateProvider(id, body) {
+  validateProviderBody(body);
+  const { path: configPath, doc } = loadDocument();
+  const existingNode = doc.getNode(['providers', id]);
+  if (!existingNode) throw new AppError(404, `Provider "${id}" not found`);
+  const existing = nodeToValue(existingNode);
+
+  const payload = applyKaggleLink(body);
+  const next = { ...existing };
+  for (const key of ['name', 'package', 'settings', 'headers', 'models', 'compatibility']) {
+    if (key in payload) {
+      if (payload[key] === null) delete next[key];
+      else next[key] = payload[key];
+    }
+  }
+  const newText = setPath(doc, ['providers', id], next);
+  const { backup } = saveWithBackup(configPath, newText);
+  return { id, path: configPath, backup };
+}
+
+export function deleteProvider(id) {
+  const { path: configPath, doc } = loadDocument();
+  const existing = doc.getNode(['providers', id]);
+  if (!existing) throw new AppError(404, `Provider "${id}" not found`);
+  const newText = deletePath(doc, ['providers', id]);
+  const { backup } = saveWithBackup(configPath, newText);
+  return { id, path: configPath, backup };
+}
