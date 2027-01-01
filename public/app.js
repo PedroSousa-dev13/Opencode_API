@@ -92,7 +92,7 @@ function stringHash(s) {
 /** Distinctive provider mark: family glyph when recognizable, else a toned monogram. */
 function providerMark(p) {
   const hay = `${p.id || ''} ${p.name || ''} ${p.baseURL || ''}`.toLowerCase();
-  const letter = (p.name || p.id || '?').trim().charAt(0).toUpperCase();
+  const letter = ((p.name || p.id || '?').trim().charAt(0) || '?').toUpperCase();
   let tone = LOGO_TONES[stringHash(`${p.id || ''}${p.name || ''}`) % LOGO_TONES.length];
   let glyph = '';
   if (hay.includes('kaggle')) {
