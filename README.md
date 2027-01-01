@@ -14,6 +14,19 @@ in the global config (`~/.config/opencode/opencode.jsonc`, fallback `opencode.js
   atomic (temp file + rename) with a timestamped backup of the old file.
 - Only the **global** config is ever touched — project configs are ignored.
 
+## Screenshots
+
+All screenshots use a sanitized demo config with dummy keys — the real global
+config is never captured.
+
+Provider list with vendor brand icons:
+
+![Provider list with vendor brand icons](docs/screenshots/providers.png)
+
+Provider editor:
+
+![Provider editor](docs/screenshots/editor.png)
+
 ## Run
 
 ```powershell
@@ -38,7 +51,8 @@ npm run dist     # build the Windows installer into dist/ (electron-builder)
 ```
 
 The release installer is `opencode_change-setup-<version>.exe` (NSIS, per-user,
-lets you pick the install folder).
+lets you pick the install folder). Download the latest build from
+[GitHub Releases](https://github.com/PedroSousa-dev13/Opencode_API/releases/latest).
 
 Point the app at a different file (e.g. a copy, for safe experiments):
 
@@ -105,7 +119,12 @@ src/
   kaggle.js        # Kaggle proxy URL normalization
   endpointTest.js  # /models connectivity test + discovery
 public/
-  index.html / app.js / style.css
+  index.html / app.js / brands.js / style.css
+build/
+  icon.png         # app/installer icon (512x512)
+docs/
+  screenshots/     # README screenshots (sanitized demo config)
 tests/
-  jsonc.test.js / kaggle.test.js / configStore.test.js / server.test.js / ui.test.js
+  jsonc.test.js / kaggle.test.js / configStore.test.js / server.test.js /
+  brands.test.js / ui.test.js
 ```
