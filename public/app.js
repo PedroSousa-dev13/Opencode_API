@@ -98,8 +98,9 @@ async function refreshConfig() {
 function renderList() {
   const grid = $('#provider-grid');
   grid.textContent = '';
+  const all = state.config?.providers || [];
   const filter = $('#search').value.trim().toLowerCase();
-  const providers = (state.config?.providers || []).filter(
+  const providers = all.filter(
     (p) =>
       !filter ||
       p.id.toLowerCase().includes(filter) ||
@@ -110,18 +111,42 @@ function renderList() {
   for (const p of providers) grid.appendChild(providerCard(p));
   $('#list-empty').classList.toggle('hidden', providers.length > 0);
   $('#provider-count').textContent = String(providers.length);
+  $('#side-count').textContent = String(all.length);
 
   const pathEl = $('#config-path');
   if (pathEl) {
     const full = state.config?.path || '…';
-    const short = full.split(/[\\/]/).slice(-2).join('/');
-    pathEl.textContent = short;
+    pathEl.textContent = full.split(/[\\/]/).pop() || full;
     pathEl.title = full;
   }
 
+  const totalModels = all.reduce((n, p) => n + p.modelCount, 0);
+  const envCount = all.filter((p) => p.apiKeyKind === 'env').length;
+  const inlineCount = all.filter((p) => p.apiKeyKind === 'inline').length;
+  $('#stat-providers').textContent = String(all.length);
+  $('#stat-models').textContent = String(totalModels);
+  $('#stat-env').textContent = String(envCount);
+  $('#stat-inline').textContent = String(inlineCount);
+
+  const statusDot = $('#config-status-dot');
+  const statusText = $('#config-status-text');
+  if (state.config) {
+    statusDot.className = `status-dot ${state.config.exists ? 'ok' : 'warn'}`;
+    statusText.textContent = state.config.exists ? 'Config file active' : 'Not created yet';
+  } else {
+    statusDot.className = 'status-dot';
+    statusText.textContent = 'Unavailable';
+  }
+
+  const keysEl = $('#top-keys');
+  keysEl.textContent = '';
+  const keys = state.config?.topKeys || [];
+  if (keys.length === 0) keysEl.appendChild(el('span', { class: 'key-chip muted', text: 'none' }));
+  for (const key of keys) keysEl.appendChild(el('span', { class: 'key-chip', text: key }));
+
   const meta = $('#config-meta');
   meta.textContent = state.config
-    ? `${state.config.exists ? 'Config file found' : 'Config will be created on first save'} · ${providers.length} provider(s) · other keys: ${state.config.topKeys.join(', ') || '—'}`
+    ? `${state.config.exists ? 'Reading global config' : 'Config will be created on first save'} · ${all.length} provider(s) · ${totalModels} model(s)${filter ? ` · ${providers.length} shown` : ''}`
     : '';
 }
 
@@ -134,6 +159,7 @@ function providerCard(p) {
     el('span', { class: 'pcard-name', text: p.name || p.id }),
     el('span', { class: 'pcard-id', text: p.id }),
   ]);
+
   const top = el('div', { class: 'pcard-top' }, [monogram, titles]);
 
   const keyBadge =
@@ -143,13 +169,16 @@ function providerCard(p) {
 
   const badges = el('div', { class: 'badges' }, [
     keyBadge,
-    el('span', { class: 'badge', text: `${p.modelCount} model(s)` }),
+    el('span', { class: 'badge', text: `${p.modelCount} model${p.modelCount === 1 ? '' : 's'}` }),
   ]);
+  if (p.headerCount) {
+    badges.appendChild(el('span', { class: 'badge', text: `${p.headerCount} header${p.headerCount === 1 ? '' : 's'}` }));
+  }
   if (p.kaggle) badges.appendChild(el('span', { class: 'badge warn', text: 'kaggle proxy' }));
 
   const urlBox = el('div', { class: 'pcard-url' }, [
     icon('link'),
-    el('span', { text: p.baseURL || '(no baseURL)' }),
+    el('span', { class: p.baseURL ? '' : 'pcard-url-empty', text: p.baseURL || '(no baseURL)' }),
   ]);
 
   // Handlers go through addEventListener: passing a function via el() attrs
