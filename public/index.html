@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" />
-  <title>opencode_change — OpenCode config manager</title>
+  <title>opencode_change — OpenCode config console</title>
   <link rel="stylesheet" href="/style.css" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='7' fill='%23d6ff4f'/%3E%3Cpath d='M16 6.8 25.2 16 16 25.2 6.8 16Z' fill='%2310130d'/%3E%3Cpath d='M16 11.2 20.8 16 16 20.8 11.2 16Z' fill='%23d6ff4f'/%3E%3Ccircle cx='16' cy='16' r='1.8' fill='%23ff7a4d'/%3E%3C/svg%3E" />
 </head>
@@ -23,17 +23,31 @@
         </span>
         <span class="brand-text">
           <span class="brand-name">opencode<span class="brand-accent">_change</span></span>
-          <span class="brand-sub">Provider console</span>
+          <span class="brand-sub">Config console</span>
         </span>
       </div>
 
       <nav class="side-nav" aria-label="Primary navigation">
         <p class="side-label">Workspace</p>
-        <div class="side-link active" aria-current="page">
+        <button class="side-link active" type="button" data-view="providers" aria-current="page">
           <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 20 8l-8 4.5L4 8l8-4.5Z"/><path d="m4.5 12 7.5 4.2 7.5-4.2"/><path d="m4.5 16 7.5 4.2 7.5-4.2"/></svg></span>
           <span class="side-link-text">Providers</span>
           <span id="side-count" class="side-count">0</span>
-        </div>
+        </button>
+        <button class="side-link" type="button" data-view="mcps">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg></span>
+          <span class="side-link-text">MCP servers</span>
+          <span id="side-mcp-count" class="side-count">0</span>
+        </button>
+        <button class="side-link" type="button" data-view="skills">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8L4 10.7l6.1 1.9L12 18.4l1.9-5.8 6.1-1.9-6.1-1.9Z"/><path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/></svg></span>
+          <span class="side-link-text">Skills</span>
+          <span id="side-skill-count" class="side-count">0</span>
+        </button>
+        <button class="side-link" type="button" data-view="agents">
+          <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
+          <span class="side-link-text">AGENTS.md</span>
+        </button>
       </nav>
 
       <div class="side-section">
@@ -143,6 +157,85 @@
             </span>
             <h2>No providers yet</h2>
             <p>Choose a preset and add your first provider. Changes are saved safely to the global OpenCode config.</p>
+          </div>
+        </section>
+
+        <!-- MCP VIEW -->
+        <section id="view-mcps" class="view hidden">
+          <div class="page-head">
+            <div class="page-head-text">
+              <p class="eyebrow">Global config · mcp.servers</p>
+              <div class="title-row">
+                <h1 class="page-title">MCP servers</h1>
+                <span id="mcp-count" class="count-chip">0</span>
+              </div>
+              <p id="mcp-meta" class="page-sub">Loading MCP servers…</p>
+            </div>
+          </div>
+
+          <div id="mcp-grid" class="grid"></div>
+
+          <div id="mcp-empty" class="empty hidden">
+            <span class="empty-art" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+            </span>
+            <h2>No MCP servers</h2>
+            <p>Servers configured under <code>mcp.servers</code> in the global OpenCode config will appear here.</p>
+          </div>
+        </section>
+
+        <!-- SKILLS VIEW -->
+        <section id="view-skills" class="view hidden">
+          <div class="page-head">
+            <div class="page-head-text">
+              <p class="eyebrow">Global instructions · skills</p>
+              <div class="title-row">
+                <h1 class="page-title">Skills</h1>
+                <span id="skill-count" class="count-chip">0</span>
+              </div>
+              <p id="skill-meta" class="page-sub">Loading skills…</p>
+            </div>
+          </div>
+
+          <div id="skill-grid" class="grid"></div>
+
+          <div id="skill-empty" class="empty hidden">
+            <span class="empty-art" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8L4 10.7l6.1 1.9L12 18.4l1.9-5.8 6.1-1.9-6.1-1.9Z"/><path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/></svg>
+            </span>
+            <h2>No skills found</h2>
+            <p>Global skills from <code>~/.config/opencode/skills</code>, <code>~/.claude/skills</code> and <code>~/.agents/skills</code> will appear here.</p>
+          </div>
+        </section>
+
+        <!-- AGENTS.MD VIEW -->
+        <section id="view-agents" class="view hidden">
+          <div class="page-head">
+            <div class="page-head-text">
+              <p class="eyebrow">Global instructions</p>
+              <div class="title-row">
+                <h1 class="page-title">AGENTS.md</h1>
+                <span id="agents-state" class="badge">Loading</span>
+              </div>
+              <p id="agents-meta" class="page-sub">Universal instructions loaded by OpenCode in every project. Saving writes the file atomically and keeps a timestamped backup.</p>
+            </div>
+          </div>
+
+          <div class="card section agents-card">
+            <div class="agents-path-row">
+              <div class="config-path-wrap agents-path-wrap" title="Universal AGENTS.md path">
+                <span class="icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></span>
+                <code id="agents-path" class="config-path">…</code>
+              </div>
+              <span id="agents-bytes" class="hint"></span>
+            </div>
+            <textarea id="agents-content" class="input agents-editor mono" spellcheck="false" placeholder="# Global instructions for OpenCode"></textarea>
+            <div class="agents-actions">
+              <span id="agents-dirty" class="hint">No unsaved changes</span>
+              <span class="spacer"></span>
+              <button id="btn-agents-reload" class="btn" type="button">Reload</button>
+              <button id="btn-agents-save" class="btn btn-primary" type="button" disabled>Save</button>
+            </div>
           </div>
         </section>
 

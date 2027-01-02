@@ -36,3 +36,13 @@ test('index.html has no duplicate ids', () => {
   const dupes = ids.filter((id) => (seen.has(id) ? true : (seen.add(id), false)));
   assert.deepEqual(dupes, [], `duplicate ids in index.html: ${dupes.join(', ')}`);
 });
+
+test('sidebar exposes providers, MCPs, skills and AGENTS.md views', () => {
+  for (const view of ['providers', 'mcps', 'skills', 'agents']) {
+    assert.match(html, new RegExp(`data-view="${view}"`));
+  }
+  for (const id of ['view-mcps', 'view-skills', 'view-agents']) {
+    assert.match(html, new RegExp(`id="${id}"`));
+  }
+  assert.ok(!/showView\('list'\)/.test(appJs), "stale showView('list') call — views are providers/mcps/skills/agents/editor");
+});

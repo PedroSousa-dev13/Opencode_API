@@ -25,12 +25,22 @@ export class AppError extends Error {
   }
 }
 
+/** Home directory used for global OpenCode files (overridable in tests). */
+export function resolveHome() {
+  return process.env.OPENCODE_CHANGE_HOME || os.homedir();
+}
+
+/** Global OpenCode config directory (`~/.config/opencode`). */
+export function resolveOpencodeDir() {
+  return path.join(resolveHome(), '.config', 'opencode');
+}
+
 export function resolveConfigPath() {
   const override = process.env.OPENCODE_CHANGE_CONFIG;
   if (override) {
     return { path: override, exists: fs.existsSync(override) };
   }
-  const dir = path.join(os.homedir(), '.config', 'opencode');
+  const dir = resolveOpencodeDir();
   const jsonc = path.join(dir, 'opencode.jsonc');
   const json = path.join(dir, 'opencode.json');
   if (fs.existsSync(jsonc)) return { path: jsonc, exists: true };
@@ -184,17 +194,18 @@ function applyKaggleLink(body) {
 
 // ----------------------------------------------------------------- CRUD
 
-function saveWithBackup(configPath, newText) {
-  const dir = path.dirname(configPath);
+/** Atomic write: timestamped backup of the old file, temp file, then rename. */
+export function saveFileWithBackup(targetPath, newText) {
+  const dir = path.dirname(targetPath);
   fs.mkdirSync(dir, { recursive: true });
   let backup = null;
-  if (fs.existsSync(configPath)) {
-    backup = `${configPath}.bak-${Date.now()}`;
-    fs.copyFileSync(configPath, backup);
+  if (fs.existsSync(targetPath)) {
+    backup = `${targetPath}.bak-${Date.now()}`;
+    fs.copyFileSync(targetPath, backup);
   }
-  const tmp = `${configPath}.tmp-${process.pid}-${Date.now()}`;
+  const tmp = `${targetPath}.tmp-${process.pid}-${Date.now()}`;
   fs.writeFileSync(tmp, newText, 'utf8');
-  fs.renameSync(tmp, configPath);
+  fs.renameSync(tmp, targetPath);
   return { backup };
 }
 
@@ -212,7 +223,7 @@ export function createProvider(body) {
     provider.settings.provider = body.id;
   }
   const newText = setPath(doc, ['providers', body.id], provider);
-  const { backup } = saveWithBackup(configPath, newText);
+  const { backup } = saveFileWithBackup(configPath, newText);
   return { id: body.id, path: configPath, backup };
 }
 
@@ -271,7 +282,7 @@ export function updateProvider(id, body) {
     }
   }
   const nextDoc = syncNode(doc, ['providers', id], existing, next);
-  const { backup } = saveWithBackup(configPath, nextDoc.text);
+  const { backup } = saveFileWithBackup(configPath, nextDoc.text);
   return { id, path: configPath, backup };
 }
 
@@ -280,6 +291,39 @@ export function deleteProvider(id) {
   const existing = doc.getNode(['providers', id]);
   if (!existing) throw new AppError(404, `Provider "${id}" not found`);
   const newText = deletePath(doc, ['providers', id]);
-  const { backup } = saveWithBackup(configPath, newText);
+  const { backup } = saveFileWithBackup(configPath, newText);
+  return { id, path: configPath, backup };
+}
+
+// ------------------------------------------------------------------- MCPs
+
+export function listMcps() {
+  const { path: configPath, exists, doc } = loadDocument();
+  const servers = doc.get(['mcp', 'servers']);
+  const entries = isPlainObject(servers) ? Object.entries(servers) : [];
+  const mcps = entries.map(([id, raw]) => {
+    const m = isPlainObject(raw) ? raw : {};
+    const type = m.type === 'remote' || m.type === 'local' ? m.type : typeof m.url === 'string' ? 'remote' : 'local';
+    const command = Array.isArray(m.command) ? m.command.filter((v) => typeof v === 'string') : [];
+    return {
+      id,
+      type,
+      url: typeof m.url === 'string' ? m.url : '',
+      command,
+      disabled: m.disabled === true,
+      envCount: isPlainObject(m.environment) ? Object.keys(m.environment).length : 0,
+      headerCount: isPlainObject(m.headers) ? Object.keys(m.headers).length : 0,
+      oauth: isPlainObject(m.oauth),
+    };
+  });
+  return { path: configPath, exists, mcps };
+}
+
+export function deleteMcp(id) {
+  const { path: configPath, doc } = loadDocument();
+  const node = doc.getNode(['mcp', 'servers', id]);
+  if (!node) throw new AppError(404, `MCP server "${id}" not found`);
+  const newText = deletePath(doc, ['mcp', 'servers', id]);
+  const { backup } = saveFileWithBackup(configPath, newText);
   return { id, path: configPath, backup };
 }

@@ -9,6 +9,10 @@ const state = {
   config: null,
   presets: [],
   draft: null, // null = list view; object = editor view
+  currentView: 'providers',
+  mcps: null,
+  skills: null,
+  agents: { loaded: false, path: '', exists: false, saved: '', eol: '\n', dirty: false, saving: false },
 };
 
 // ------------------------------------------------------------------ utils
@@ -74,6 +78,11 @@ const ICONS = {
   alert: svgIcon('<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>'),
   info: svgIcon('<circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>'),
   activity: svgIcon('<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>'),
+  plug: svgIcon('<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>'),
+  sparkles: svgIcon('<path d="m12 3-1.9 5.8L4 10.7l6.1 1.9L12 18.4l1.9-5.8 6.1-1.9-6.1-1.9Z"/><path d="M5 3v4"/><path d="M3 5h4"/><path d="M19 17v4"/><path d="M17 19h4"/>'),
+  fileText: svgIcon('<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>'),
+  folder: svgIcon('<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/>'),
+  terminal: svgIcon('<polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/>'),
 };
 
 function icon(name, cls = '') {
@@ -118,9 +127,27 @@ function providerMark(p) {
 
 // ------------------------------------------------------------------ views
 
+const VIEW_IDS = {
+  providers: 'view-list',
+  editor: 'view-editor',
+  mcps: 'view-mcps',
+  skills: 'view-skills',
+  agents: 'view-agents',
+};
+
 function showView(name) {
-  $('#view-list').classList.toggle('hidden', name !== 'list');
-  $('#view-editor').classList.toggle('hidden', name !== 'editor');
+  const target = VIEW_IDS[name] || VIEW_IDS.providers;
+  const navName = name === 'editor' ? 'providers' : name;
+  state.currentView = navName;
+  for (const id of Object.values(VIEW_IDS)) {
+    $(`#${id}`).classList.toggle('hidden', id !== target);
+  }
+  $$('.side-link[data-view]').forEach((btn) => {
+    const active = btn.dataset.view === navName;
+    btn.classList.toggle('active', active);
+    if (active) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
+  });
 }
 
 // ------------------------------------------------------------------ list
@@ -229,13 +256,282 @@ function providerCard(p) {
 }
 
 async function deleteProvider(p) {
-  if (!confirm(`Delete provider "${p.id}"?\nA timestamped backup of the config is kept before any write.`)) return;
+  if (!confirm(`Delete provider "${p.id}"?\nA timestamped backup of the config is kept before any write.`)) return false;
   try {
     const result = await api(`/api/providers/${encodeURIComponent(p.id)}`, { method: 'DELETE' });
     toast(`Deleted "${p.id}". Backup: ${result.backup || '—'}`, 'ok', 6000);
     await refreshConfig();
+    return true;
   } catch (err) {
     toast(`Delete failed: ${err.message}`, 'err', 6000);
+    return false;
+  }
+}
+
+// ------------------------------------------------------------------ MCPs
+
+async function refreshMcps() {
+  state.mcps = await api('/api/mcps');
+  renderMcps();
+}
+
+function renderMcps() {
+  const data = state.mcps;
+  const all = data?.mcps || [];
+  const grid = $('#mcp-grid');
+  grid.textContent = '';
+  for (const m of all) grid.appendChild(mcpCard(m));
+  $('#mcp-empty').classList.toggle('hidden', all.length > 0);
+  $('#mcp-count').textContent = String(all.length);
+  $('#side-mcp-count').textContent = String(all.length);
+
+  if (!data) {
+    $('#mcp-meta').textContent = 'MCP servers could not be loaded.';
+    return;
+  }
+  const local = all.filter((m) => m.type === 'local').length;
+  const remote = all.length - local;
+  const disabled = all.filter((m) => m.disabled).length;
+  const fileName = (data.path || '').split(/[\\/]/).pop() || 'global config';
+  $('#mcp-meta').textContent = all.length
+    ? `${all.length} server${all.length === 1 ? '' : 's'} under mcp.servers in ${fileName} · ${local} local · ${remote} remote${disabled ? ` · ${disabled} disabled` : ''} · credentials stay hidden`
+    : `${fileName} has no servers under mcp.servers.`;
+}
+
+function mcpCard(m) {
+  const tone = m.type === 'remote' ? 'cyan' : 'amber';
+  const mark = el('span', { class: `pcard-logo tone-${tone}`, 'aria-hidden': 'true' });
+  mark.innerHTML = ICONS.plug;
+
+  const titles = el('div', { class: 'pcard-titles' }, [
+    el('span', { class: 'pcard-name', text: m.id }),
+    el('span', { class: 'pcard-id', text: m.type === 'remote' ? 'remote MCP server' : 'local MCP server' }),
+  ]);
+  const top = el('div', { class: 'pcard-top' }, [mark, titles]);
+
+  const detail =
+    m.type === 'remote'
+      ? m.url || '(no url)'
+      : m.command && m.command.length
+        ? m.command.join(' ')
+        : '(no command)';
+  const detailBox = el('div', { class: 'pcard-url', title: detail }, [
+    icon(m.type === 'remote' ? 'link' : 'terminal'),
+    el('span', { class: detail.startsWith('(') ? 'pcard-url-empty' : '', text: detail }),
+  ]);
+
+  const badges = el('div', { class: 'badges' }, [
+    el('span', { class: `badge ${m.type === 'remote' ? 'accent' : ''}`.trim(), text: m.type }),
+  ]);
+  if (m.disabled) badges.appendChild(el('span', { class: 'badge warn', text: 'disabled' }));
+  if (m.envCount) {
+    badges.appendChild(el('span', { class: 'badge', text: `${m.envCount} env var${m.envCount === 1 ? '' : 's'}` }));
+  }
+  if (m.headerCount) {
+    badges.appendChild(el('span', { class: 'badge', text: `${m.headerCount} header${m.headerCount === 1 ? '' : 's'}` }));
+  }
+  if (m.oauth) badges.appendChild(el('span', { class: 'badge ok', text: 'oauth' }));
+
+  const delBtn = el('button', { class: 'btn btn-sm btn-danger', type: 'button', title: `Delete MCP server ${m.id}` });
+  delBtn.appendChild(icon('trash'));
+  delBtn.appendChild(el('span', { text: 'Delete server' }));
+  delBtn.addEventListener('click', () => deleteMcpServer(m));
+  const actions = el('div', { class: 'pcard-actions' }, [delBtn]);
+
+  return el('div', { class: 'pcard' }, [top, detailBox, badges, actions]);
+}
+
+async function deleteMcpServer(m) {
+  if (
+    !confirm(
+      `Delete MCP server "${m.id}"?\nIt will be removed from mcp.servers in the global config. A timestamped config backup is kept first.`
+    )
+  ) {
+    return;
+  }
+  try {
+    const result = await api(`/api/mcps/${encodeURIComponent(m.id)}`, { method: 'DELETE' });
+    toast(`Deleted MCP server "${m.id}". Backup: ${result.backup || '—'}`, 'ok', 6000);
+    await refreshMcps();
+  } catch (err) {
+    toast(`Delete failed: ${err.message}`, 'err', 6000);
+  }
+}
+
+// ---------------------------------------------------------------- skills
+
+async function refreshSkills() {
+  state.skills = await api('/api/skills');
+  renderSkills();
+}
+
+function renderSkills() {
+  const data = state.skills;
+  const all = data?.skills || [];
+  const grid = $('#skill-grid');
+  grid.textContent = '';
+  for (const s of all) grid.appendChild(skillCard(s));
+  $('#skill-empty').classList.toggle('hidden', all.length > 0);
+  $('#skill-count').textContent = String(all.length);
+  $('#side-skill-count').textContent = String(all.length);
+
+  if (!data) {
+    $('#skill-meta').textContent = 'Skills could not be loaded.';
+    return;
+  }
+  if (all.length === 0) {
+    $('#skill-meta').textContent =
+      'No global skills found in ~/.config/opencode/skills, ~/.claude/skills or ~/.agents/skills.';
+    return;
+  }
+  const counts = { opencode: 0, claude: 0, agents: 0 };
+  for (const s of all) counts[s.source] = (counts[s.source] || 0) + 1;
+  $('#skill-meta').textContent = `${all.length} global skill${all.length === 1 ? '' : 's'} · ${counts.opencode} opencode · ${counts.claude} claude · ${counts.agents} agents · deleting keeps a hidden backup`;
+}
+
+function skillCard(s) {
+  const tone = { opencode: 'amber', claude: 'rose', agents: 'cyan' }[s.source] || 'violet';
+  const mark = el('span', { class: `pcard-logo tone-${tone}`, 'aria-hidden': 'true' });
+  mark.innerHTML = ICONS.sparkles;
+
+  const titles = el('div', { class: 'pcard-titles' }, [
+    el('span', { class: 'pcard-name', text: s.name }),
+    el('span', { class: 'pcard-id', text: s.relPath === '.' ? s.sourceLabel : `${s.sourceLabel}/${s.relPath}` }),
+  ]);
+  const top = el('div', { class: 'pcard-top' }, [mark, titles]);
+
+  const locationBox = el('div', { class: 'pcard-url', title: s.path }, [
+    icon('folder'),
+    el('span', { text: s.location }),
+  ]);
+  const desc = el('div', { class: 'pcard-desc' }, [
+    el('span', { text: s.description || 'No description in frontmatter.' }),
+  ]);
+
+  const badges = el('div', { class: 'badges' }, [
+    el('span', { class: 'badge', text: s.sourceLabel }),
+    el('span', { class: 'badge', text: s.kind === 'file' ? 'single file' : 'SKILL.md' }),
+  ]);
+
+  const delBtn = el('button', { class: 'btn btn-sm btn-danger', type: 'button', title: `Delete skill ${s.name}` });
+  delBtn.appendChild(icon('trash'));
+  delBtn.appendChild(el('span', { text: 'Delete skill' }));
+  delBtn.addEventListener('click', () => deleteSkillItem(s));
+  const actions = el('div', { class: 'pcard-actions' }, [delBtn]);
+
+  return el('div', { class: 'pcard' }, [top, locationBox, desc, badges, actions]);
+}
+
+function skillDeleteUrl(s) {
+  const rel = s.relPath.split('/').map(encodeURIComponent).join('/');
+  return `/api/skills/${encodeURIComponent(s.source)}/${rel}`;
+}
+
+async function deleteSkillItem(s) {
+  if (
+    !confirm(
+      `Delete skill "${s.name}"?\nIt will be moved out of ${s.location} into a hidden backup under ~/.config/opencode/.backups/skills so OpenCode stops loading it.`
+    )
+  ) {
+    return;
+  }
+  try {
+    const result = await api(skillDeleteUrl(s), { method: 'DELETE' });
+    toast(`Deleted skill "${s.name}". Backup: ${result.backup}`, 'ok', 6000);
+    await refreshSkills();
+  } catch (err) {
+    toast(`Delete failed: ${err.message}`, 'err', 6000);
+  }
+}
+
+// -------------------------------------------------------------- AGENTS.md
+
+async function loadAgents({ force = false } = {}) {
+  if (state.agents.loaded && state.agents.dirty && !force) {
+    updateAgentsUI();
+    return;
+  }
+  const data = await api('/api/agents');
+  const ta = $('#agents-content');
+  ta.value = data.content;
+  state.agents = {
+    loaded: true,
+    path: data.path,
+    exists: data.exists,
+    // Textareas normalize CRLF to LF, so keep the value the browser actually
+    // holds for dirty checks and remember the file's original line endings.
+    saved: ta.value,
+    eol: data.content.includes('\r\n') ? '\r\n' : '\n',
+    dirty: false,
+    saving: false,
+  };
+  updateAgentsUI();
+}
+
+function updateAgentsUI() {
+  const ta = $('#agents-content');
+  const a = state.agents;
+  const dirty = a.loaded && ta.value !== a.saved;
+  a.dirty = dirty;
+
+  const pathEl = $('#agents-path');
+  pathEl.textContent = a.path || '…';
+  pathEl.title = a.path || '';
+
+  const stateEl = $('#agents-state');
+  if (!a.loaded) {
+    stateEl.textContent = 'Loading';
+    stateEl.className = 'badge';
+  } else if (a.exists) {
+    stateEl.textContent = 'Existing file';
+    stateEl.className = 'badge ok';
+  } else {
+    stateEl.textContent = 'Not created';
+    stateEl.className = 'badge warn';
+  }
+
+  const onDisk = a.eol === '\r\n' ? ta.value.replace(/\r?\n/g, '\r\n') : ta.value;
+  const bytes = new TextEncoder().encode(onDisk).length;
+  const lines = ta.value === '' ? 0 : ta.value.split('\n').length;
+  $('#agents-bytes').textContent = a.loaded
+    ? `${bytes.toLocaleString()} bytes · ${lines} line${lines === 1 ? '' : 's'}`
+    : '';
+
+  const dirtyEl = $('#agents-dirty');
+  dirtyEl.textContent = dirty ? 'Unsaved changes' : 'No unsaved changes';
+  dirtyEl.classList.toggle('agents-dirty', dirty);
+
+  const saveBtn = $('#btn-agents-save');
+  saveBtn.disabled = !dirty || a.saving;
+  saveBtn.textContent = a.saving ? 'Saving…' : 'Save';
+}
+
+async function saveAgents() {
+  if (state.agents.saving) return;
+  const draft = $('#agents-content').value;
+  const content = state.agents.eol === '\r\n' ? draft.replace(/\r?\n/g, '\r\n') : draft;
+  state.agents.saving = true;
+  updateAgentsUI();
+  try {
+    const result = await api('/api/agents', { method: 'PUT', body: { content } });
+    state.agents.saving = false;
+    state.agents.exists = true;
+    state.agents.path = result.path || state.agents.path;
+    state.agents.saved = draft;
+    updateAgentsUI();
+    if (result.unchanged) toast('AGENTS.md is already up to date', 'info', 3000);
+    else toast(`Saved AGENTS.md (${result.bytes.toLocaleString()} bytes). Backup: ${result.backup || '—'}`, 'ok', 6000);
+  } catch (err) {
+    state.agents.saving = false;
+    updateAgentsUI();
+    toast(`Save failed: ${err.message}`, 'err', 7000);
+  }
+}
+
+async function refreshAll() {
+  const results = await Promise.allSettled([refreshConfig(), refreshMcps(), refreshSkills(), loadAgents()]);
+  for (const r of results) {
+    if (r.status === 'rejected') toast(`Refresh failed: ${r.reason.message}`, 'err', 7000);
   }
 }
 
@@ -594,7 +890,7 @@ async function saveProvider() {
       toast(`Saved "${result.id}". Backup: ${result.backup || '—'}`, 'ok', 6000);
     }
     await refreshConfig();
-    showView('list');
+    showView('providers');
   } catch (err) {
     toast(`Save failed: ${err.message}`, 'err', 7000);
   }
@@ -695,11 +991,11 @@ async function discoverModels() {
 // ------------------------------------------------------------------ wiring
 
 function wire() {
-  $('#btn-refresh').addEventListener('click', () => refreshConfig().catch((e) => toast(e.message, 'err')));
+  $('#btn-refresh').addEventListener('click', () => refreshAll());
   $('#search').addEventListener('input', renderList);
   $('#btn-new').addEventListener('click', newFromPreset);
-  $('#btn-back').addEventListener('click', () => showView('list'));
-  $('#btn-cancel').addEventListener('click', () => showView('list'));
+  $('#btn-back').addEventListener('click', () => showView('providers'));
+  $('#btn-cancel').addEventListener('click', () => showView('providers'));
   $('#btn-save').addEventListener('click', saveProvider);
   $('#btn-save-2').addEventListener('click', (e) => {
     e.preventDefault();
@@ -708,9 +1004,46 @@ function wire() {
   $('#editor-form').addEventListener('submit', (e) => e.preventDefault());
   $('#btn-test').addEventListener('click', testEndpoint);
   $('#btn-discover').addEventListener('click', discoverModels);
-  $('#btn-delete').addEventListener('click', () => {
+  $('#btn-delete').addEventListener('click', async () => {
     const d = state.draft;
-    if (d && !d.isNew) deleteProvider({ id: d.id }).then(() => showView('list'));
+    if (!d || d.isNew) return;
+    const deleted = await deleteProvider({ id: d.id });
+    if (deleted) showView('providers');
+  });
+
+  $$('.side-link[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const view = btn.dataset.view;
+      showView(view);
+      const fail = (label) => (e) => toast(`${label}: ${e.message}`, 'err', 6000);
+      if (view === 'providers') refreshConfig().catch(fail('Providers'));
+      else if (view === 'mcps') refreshMcps().catch(fail('MCP servers'));
+      else if (view === 'skills') refreshSkills().catch(fail('Skills'));
+      else if (view === 'agents') loadAgents().catch(fail('AGENTS.md'));
+    });
+  });
+
+  $('#agents-content').addEventListener('input', updateAgentsUI);
+  $('#agents-content').addEventListener('keydown', (e) => {
+    if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    const ta = e.target;
+    e.preventDefault();
+    ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end');
+    updateAgentsUI();
+  });
+  $('#btn-agents-save').addEventListener('click', saveAgents);
+  $('#btn-agents-reload').addEventListener('click', async () => {
+    if (state.agents.dirty && !confirm('Discard unsaved changes and reload AGENTS.md from disk?')) return;
+    try {
+      await loadAgents({ force: true });
+    } catch (err) {
+      toast(`Could not reload AGENTS.md: ${err.message}`, 'err', 6000);
+    }
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (!state.agents.dirty) return;
+    e.preventDefault();
+    e.returnValue = '';
   });
 
   $('#btn-reveal').addEventListener('click', () => {
@@ -764,11 +1097,11 @@ async function init() {
   wire();
   try {
     await loadPresets();
-    await refreshConfig();
-    showView('list');
   } catch (err) {
-    toast(`Failed to start: ${err.message}`, 'err', 10000);
+    toast(`Failed to load presets: ${err.message}`, 'err', 10000);
   }
+  await refreshAll();
+  showView('providers');
 }
 
 init();

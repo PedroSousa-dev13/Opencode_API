@@ -21,8 +21,11 @@ import {
   createProvider,
   updateProvider,
   deleteProvider,
+  listMcps,
+  deleteMcp,
   loadDocument,
 } from './configStore.js';
+import { listSkills, deleteSkill, getAgentsDoc, saveAgentsDoc } from './extras.js';
 import { PRESETS } from './presets.js';
 import { testEndpoint } from './endpointTest.js';
 
@@ -125,6 +128,36 @@ async function handleApi(req, res, url) {
 
   if (route === '/api/presets' && method === 'GET') {
     return sendJSON(res, 200, { presets: PRESETS });
+  }
+
+  if (route === '/api/mcps' && method === 'GET') {
+    return sendJSON(res, 200, listMcps());
+  }
+
+  const mcpMatch = /^\/api\/mcps\/([^/]+)$/.exec(route);
+  if (mcpMatch && method === 'DELETE') {
+    const id = decodeURIComponent(mcpMatch[1]);
+    return sendJSON(res, 200, deleteMcp(id));
+  }
+
+  if (route === '/api/skills' && method === 'GET') {
+    return sendJSON(res, 200, listSkills());
+  }
+
+  const skillMatch = /^\/api\/skills\/([^/]+)\/(.+)$/.exec(route);
+  if (skillMatch && method === 'DELETE') {
+    const source = decodeURIComponent(skillMatch[1]);
+    const relPath = decodeURIComponent(skillMatch[2]);
+    return sendJSON(res, 200, deleteSkill(source, relPath));
+  }
+
+  if (route === '/api/agents' && method === 'GET') {
+    return sendJSON(res, 200, getAgentsDoc());
+  }
+
+  if (route === '/api/agents' && method === 'PUT') {
+    const body = await readBody(req);
+    return sendJSON(res, 200, saveAgentsDoc(body));
   }
 
   if (route === '/api/test' && method === 'POST') {
